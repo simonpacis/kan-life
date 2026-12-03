@@ -12,7 +12,7 @@
   ·
   <a href="https://docs.kan.bn">Docs</a>
   ·
-  <a href="https://discord.gg/e6ejRb6CmT">Discord</a>
+  <a href="https://github.com/kanbn/kan/discussions">Discussions</a>
 </p>
 
 <div align="center">
@@ -39,7 +39,7 @@ See our [roadmap](https://kan.bn/kan/roadmap) for upcoming features.
 ## Made With
 
 - [Next.js](https://nextjs.org/?ref=kan.bn)
-- [tRPC](https://trpc.io/?ref=kan.bn)
+- [NestJS](https://nestjs.com/?ref=kan.bn)
 - [Better Auth](https://better-auth.com/?ref=kan.bn)
 - [Tailwind CSS](https://tailwindcss.com/?ref=kan.bn)
 - [Drizzle ORM](https://orm.drizzle.team/?ref=kan.bn)
@@ -77,6 +77,8 @@ The application will be available at http://localhost:3000 (or the port specifie
 - To view logs: `docker compose logs -f`
 - To restart the containers: `docker compose restart`
 - To rebuild after code changes: `docker compose up -d --build`
+
+To run the web app and API as separate containers, see [Separate containers](https://docs.kan.bn/self-hosting/introduction#separate-containers).
 
 ## Local Development
 
@@ -129,7 +131,7 @@ npx -y @kan.bn/mcp
 
 Configure it with two environment variables: `KAN_BASE_URL` (your Kan instance) and `KAN_API_TOKEN` (from **Settings → API Keys**). Then point your client's MCP config at the `npx -y @kan.bn/mcp` command.
 
-See the [MCP Server docs](https://docs.kan.bn/integrations/mcp-server) for per-client config (Claude Desktop, Codex, and others), example prompts, the full tool reference, and troubleshooting.
+See the [MCP Server docs](https://docs.kan.bn/mcp) for per-client config (Claude Desktop, Codex, and others), example prompts, the full tool reference, and troubleshooting.
 
 ## Contributing
 
@@ -153,4 +155,4 @@ Kan is licensed under the [AGPLv3 license](LICENSE).
 
 ## Contact
 
-For support or to get in touch, please email [henry@kan.bn](mailto:henry@kan.bn) or join our [Discord server](https://discord.gg/e6ejRb6CmT).
+For support or to get in touch, please email [henry@kan.bn](mailto:henry@kan.bn) or start a [GitHub Discussion](https://github.com/kanbn/kan/discussions).

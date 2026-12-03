@@ -80,6 +80,7 @@ export const getAllByWorkspaceId = async (
           name: true,
           index: true,
         },
+        where: isNull(lists.deletedAt),
         orderBy: [asc(lists.index)],
       },
       labels: {
@@ -88,6 +89,7 @@ export const getAllByWorkspaceId = async (
           name: true,
           colourCode: true,
         },
+        where: isNull(labels.deletedAt),
       },
     },
     where: and(
@@ -106,7 +108,6 @@ export const getAllByWorkspaceId = async (
     ),
   });
 
-  // Transform and sort: favorites first, then alphabetically
   return boardsData
     .map((board) => ({
       ...board,
@@ -114,10 +115,8 @@ export const getAllByWorkspaceId = async (
       userFavorites: undefined,
     }))
     .sort((a, b) => {
-      // Sort favorites first
       if (a.favorite && !b.favorite) return -1;
       if (!a.favorite && b.favorite) return 1;
-      // Then alphabetically by name
       return a.name.localeCompare(b.name);
     });
 };
@@ -178,9 +177,31 @@ export const getByPublicId = async (
     lists: string[];
     dueDate: DueDateFilter[];
     type: "regular" | "template" | undefined;
+    cardView?: "full" | "summary";
   },
 ) => {
+  const includeCardDetails = filters.cardView !== "summary";
   let cardIds: string[] = [];
+
+  const assignedMembers = await db
+    .selectDistinct({ publicId: workspaceMembers.publicId })
+    .from(cardToWorkspaceMembers)
+    .innerJoin(cards, eq(cardToWorkspaceMembers.cardId, cards.id))
+    .innerJoin(lists, eq(cards.listId, lists.id))
+    .innerJoin(boards, eq(lists.boardId, boards.id))
+    .innerJoin(
+      workspaceMembers,
+      eq(cardToWorkspaceMembers.workspaceMemberId, workspaceMembers.id),
+    )
+    .where(
+      and(
+        eq(boards.publicId, boardPublicId),
+        isNull(boards.deletedAt),
+        isNull(lists.deletedAt),
+        isNull(cards.deletedAt),
+        isNull(workspaceMembers.deletedAt),
+      ),
+    );
 
   if (filters.labels.length > 0 || filters.members.length > 0) {
     const filteredCards = await db
@@ -276,9 +297,10 @@ export const getByPublicId = async (
         with: {
           cards: {
             columns: {
+              id: true,
               publicId: true,
               title: true,
-              description: true,
+              description: includeCardDetails,
               listId: true,
               index: true,
               dueDate: true,
@@ -303,6 +325,7 @@ export const getByPublicId = async (
                       publicId: true,
                       email: true,
                       deletedAt: true,
+                      status: true,
                     },
                     with: {
                       user: {
@@ -317,41 +340,47 @@ export const getByPublicId = async (
                   },
                 },
               },
-              attachments: {
-                columns: {
-                  publicId: true,
+              ...(includeCardDetails && {
+                attachments: {
+                  columns: {
+                    publicId: true,
+                  },
+                  where: isNull(cardAttachments.deletedAt),
+                  orderBy: asc(cardAttachments.createdAt),
                 },
-                where: isNull(cardAttachments.deletedAt),
-                orderBy: asc(cardAttachments.createdAt),
-              },
-              checklists: {
-                columns: {
-                  publicId: true,
-                  name: true,
-                  index: true,
-                },
-                where: isNull(checklists.deletedAt),
-                orderBy: asc(checklists.index),
-                with: {
-                  items: {
-                    columns: {
-                      publicId: true,
-                      title: true,
-                      completed: true,
-                      index: true,
+              }),
+              ...(includeCardDetails && {
+                checklists: {
+                  columns: {
+                    publicId: true,
+                    name: true,
+                    index: true,
+                  },
+                  where: isNull(checklists.deletedAt),
+                  orderBy: asc(checklists.index),
+                  with: {
+                    items: {
+                      columns: {
+                        publicId: true,
+                        title: true,
+                        completed: true,
+                        index: true,
+                      },
+                      where: isNull(checklistItems.deletedAt),
+                      orderBy: asc(checklistItems.index),
                     },
-                    where: isNull(checklistItems.deletedAt),
-                    orderBy: asc(checklistItems.index),
                   },
                 },
-              },
-              comments: {
-                columns: {
-                  publicId: true,
+              }),
+              ...(includeCardDetails && {
+                comments: {
+                  columns: {
+                    publicId: true,
+                  },
+                  where: isNull(comments.deletedAt),
+                  limit: 1,
                 },
-                where: isNull(comments.deletedAt),
-                limit: 1,
-              },
+              }),
             },
             where: and(
               cardIds.length > 0 ? inArray(cards.publicId, cardIds) : undefined,
@@ -387,19 +416,136 @@ export const getByPublicId = async (
 
   if (!board) return null;
 
+  const summaryByCardId = new Map<
+    number,
+    {
+      hasDescription: boolean;
+      attachmentCount: number;
+      hasComments: boolean;
+      checklistItemCount: number;
+      completedChecklistItemCount: number;
+    }
+  >();
+
+  if (!includeCardDetails) {
+    const ids = board.lists.flatMap((list) =>
+      list.cards.map((card) => card.id),
+    );
+
+    if (ids.length > 0) {
+      const [descriptions, attachments, cardComments, items, completedItems] =
+        await Promise.all([
+          db
+            .select({ id: cards.id })
+            .from(cards)
+            .where(and(inArray(cards.id, ids), isNotNull(cards.description))),
+          db
+            .select({ cardId: cardAttachments.cardId, count: count() })
+            .from(cardAttachments)
+            .where(
+              and(
+                inArray(cardAttachments.cardId, ids),
+                isNull(cardAttachments.deletedAt),
+              ),
+            )
+            .groupBy(cardAttachments.cardId),
+          db
+            .select({ cardId: comments.cardId, count: count() })
+            .from(comments)
+            .where(
+              and(inArray(comments.cardId, ids), isNull(comments.deletedAt)),
+            )
+            .groupBy(comments.cardId),
+          db
+            .select({ cardId: checklists.cardId, count: count() })
+            .from(checklistItems)
+            .innerJoin(
+              checklists,
+              eq(checklistItems.checklistId, checklists.id),
+            )
+            .where(
+              and(
+                inArray(checklists.cardId, ids),
+                isNull(checklists.deletedAt),
+                isNull(checklistItems.deletedAt),
+              ),
+            )
+            .groupBy(checklists.cardId),
+          db
+            .select({ cardId: checklists.cardId, count: count() })
+            .from(checklistItems)
+            .innerJoin(
+              checklists,
+              eq(checklistItems.checklistId, checklists.id),
+            )
+            .where(
+              and(
+                inArray(checklists.cardId, ids),
+                isNull(checklists.deletedAt),
+                isNull(checklistItems.deletedAt),
+                eq(checklistItems.completed, true),
+              ),
+            )
+            .groupBy(checklists.cardId),
+        ]);
+
+      const attachmentCounts = new Map(
+        attachments.map(({ cardId, count }) => [cardId, count]),
+      );
+      const commentCounts = new Map(
+        cardComments.map(({ cardId, count }) => [cardId, count]),
+      );
+      const itemCounts = new Map(
+        items.map(({ cardId, count }) => [cardId, count]),
+      );
+      const completedItemCounts = new Map(
+        completedItems.map(({ cardId, count }) => [cardId, count]),
+      );
+
+      const cardsWithDescription = new Set(descriptions.map(({ id }) => id));
+      for (const id of ids) {
+        summaryByCardId.set(id, {
+          hasDescription: cardsWithDescription.has(id),
+          attachmentCount: attachmentCounts.get(id) ?? 0,
+          hasComments: (commentCounts.get(id) ?? 0) > 0,
+          checklistItemCount: itemCounts.get(id) ?? 0,
+          completedChecklistItemCount: completedItemCounts.get(id) ?? 0,
+        });
+      }
+    }
+  }
+
   const formattedResult = {
     ...board,
+    assignedMemberPublicIds: assignedMembers.map((member) => member.publicId),
     favorite: board.userFavorites.length > 0,
     userFavorites: undefined,
     lists: board.lists.map((list) => ({
       ...list,
-      cards: list.cards.map((card) => ({
-        ...card,
-        labels: card.labels.map((label) => label.label),
-        members: card.members
-          .map((member) => member.member)
-          .filter((member) => member.deletedAt === null),
-      })),
+      cards: list.cards.map((card) => {
+        const { id: _id, ...cardWithoutId } = card;
+        return {
+          ...cardWithoutId,
+          ...(filters.cardView === "summary" && {
+            summary: summaryByCardId.get(card.id),
+          }),
+          description: includeCardDetails
+            ? ((card as { description?: string | null }).description ?? null)
+            : null,
+          attachments: includeCardDetails ? card.attachments : [],
+          checklists: includeCardDetails
+            ? card.checklists.map((checklist) => ({
+                ...checklist,
+                items: "items" in checklist ? checklist.items : [],
+              }))
+            : [],
+          comments: includeCardDetails ? card.comments : [],
+          labels: card.labels.map((label) => label.label),
+          members: card.members
+            .map((member) => member.member)
+            .filter((member) => member.deletedAt === null),
+        };
+      }),
     })),
   };
 
@@ -768,12 +914,6 @@ export const getWorkspaceAndBoardIdByBoardPublicId = async (
   return result;
 };
 
-/**
- * Fetches the board fields needed by the move mutation:
- * identity, naming, type guards, and workspace ownership.
- * Soft-deleted boards are excluded — moving a tombstoned board has
- * no defensible semantics.
- */
 export const getBoardForMove = async (db: dbClient, boardPublicId: string) => {
   return db.query.boards.findFirst({
     columns: {
@@ -808,7 +948,6 @@ export const isBoardSlugAvailable = async (
   return result === undefined;
 };
 
-// Create a new board (regular/template) from a full board snapshot
 export const createFromSnapshot = async (
   db: dbClient,
   args: {
@@ -877,7 +1016,6 @@ export const createFromSnapshot = async (
       });
     }
 
-    // Labels
     const srcLabels = args.source.labels;
     const labelMap = new Map<string, number>();
 
@@ -905,7 +1043,6 @@ export const createFromSnapshot = async (
       }
     }
 
-    // Lists
     const listIndexToId = new Map<number, number>();
     const srcLists = [...args.source.lists].sort((a, b) => a.index - b.index);
     if (srcLists.length) {
@@ -925,7 +1062,6 @@ export const createFromSnapshot = async (
       for (const list of insertedLists) listIndexToId.set(list.index, list.id);
     }
 
-    // Cards, card-labels, checklists
     for (const list of srcLists) {
       const newListId = listIndexToId.get(list.index);
       if (!newListId) continue;
@@ -946,7 +1082,6 @@ export const createFromSnapshot = async (
 
         if (!createdCard) throw new Error("Failed to create card");
 
-        // Create card.created activity
         await tx.insert(cardActivities).values({
           publicId: generateUID(),
           type: "card.created",
@@ -965,7 +1100,6 @@ export const createFromSnapshot = async (
           if (cardLabels.length) {
             await tx.insert(cardsToLabels).values(cardLabels);
 
-            // Create card.updated.label.added activities for each label
             const labelActivities = cardLabels.map((cardLabel) => ({
               publicId: generateUID(),
               type: "card.updated.label.added" as const,
@@ -996,7 +1130,6 @@ export const createFromSnapshot = async (
 
             if (!createdChecklist) continue;
 
-            // Create card.updated.checklist.added activity
             await tx.insert(cardActivities).values({
               publicId: generateUID(),
               type: "card.updated.checklist.added",
@@ -1021,7 +1154,6 @@ export const createFromSnapshot = async (
               if (itemValues.length) {
                 await tx.insert(checklistItems).values(itemValues);
 
-                // Create card.updated.checklist.item.added activities for each item
                 const itemActivities = itemValues.map((item) => ({
                   publicId: generateUID(),
                   type: "card.updated.checklist.item.added" as const,
@@ -1050,7 +1182,6 @@ export const moveToWorkspace = async (
   newSlug?: string,
 ) => {
   return db.transaction(async (tx) => {
-    // Update the board's workspace (and slug if provided)
     const [updatedBoard] = await tx
       .update(boards)
       .set({
@@ -1066,11 +1197,8 @@ export const moveToWorkspace = async (
 
     if (!updatedBoard) throw new Error("Failed to move board");
 
-    // Get every card ID ever belonging to this board, including
-    // soft-deleted cards under soft-deleted lists. Member assignments
-    // point at workspace-scoped members that no longer exist after
-    // the move; if we leave assignments on soft-deleted cards, a later
-    // restore would resurrect rogue references to the old workspace.
+    // Includes soft-deleted cards: their assignments point at members of the old
+    // workspace and would come back on restore.
     const boardLists = await tx
       .select({ id: lists.id })
       .from(lists)
@@ -1087,7 +1215,6 @@ export const moveToWorkspace = async (
       if (boardCards.length > 0) {
         const cardIds = boardCards.map((c) => c.id);
 
-        // Clear all card member assignments (they reference workspace-scoped members)
         await tx
           .delete(cardToWorkspaceMembers)
           .where(inArray(cardToWorkspaceMembers.cardId, cardIds));

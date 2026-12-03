@@ -1,6 +1,5 @@
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { createAuthMiddleware } from "better-auth/api";
-import { env } from "next-runtime-env";
 
 import type { dbClient } from "@kan/db/client";
 import * as memberRepo from "@kan/db/repository/member.repo";
@@ -8,6 +7,7 @@ import * as userRepo from "@kan/db/repository/user.repo";
 import { subscriber } from "@kan/email";
 import { createLogger } from "@kan/logger";
 import { createS3Client } from "@kan/shared";
+import { env } from "@kan/shared/env";
 
 import { downloadImage } from "./utils";
 
@@ -39,10 +39,7 @@ export function createDatabaseHooks(db: dbClient) {
             if (!pendingInvitation) {
               return Promise.resolve(false);
             }
-
-            // Fall through to any additional checks below
           }
-          // Enforce allowed domains (OIDC/social) if configured
           const allowed = process.env.BETTER_AUTH_ALLOWED_DOMAINS?.split(",")
             .map((d) => d.trim().toLowerCase())
             .filter(Boolean);

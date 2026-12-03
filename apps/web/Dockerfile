@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_VERSION=20
-ARG DISTROLESS_NODE_IMAGE=gcr.io/distroless/nodejs${NODE_VERSION}-debian12
+ARG NODE_VERSION=24
+ARG DISTROLESS_NODE_IMAGE=gcr.io/distroless/nodejs${NODE_VERSION}-debian13
 
 # ============================================
 # Stage 1: Alpine base with pnpm and turbo
@@ -26,12 +26,24 @@ RUN apk update && \
 # ============================================
 # Stage 2: Prune the monorepo
 # ============================================
+# Scoped to web alone: apps/api gets its own prune/deps pair below so its
+# image doesn't carry web's node_modules (Next.js, Tiptap, Stripe UI, etc).
 FROM alpine AS pruner
 
 WORKDIR /app
 COPY . .
 
 RUN turbo prune --scope=@kan/web --scope=@kan/db --docker
+
+# ============================================
+# Stage 2b: Prune the monorepo for the api image
+# ============================================
+FROM alpine AS pruner-api
+
+WORKDIR /app
+COPY . .
+
+RUN turbo prune --scope=@kan/api --scope=@kan/db --docker
 
 # ============================================
 # Stage 3: Install dependencies
@@ -46,6 +58,32 @@ COPY --from=pruner /app/out/json/ .
 ENV CI=true
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store,sharing=locked \
     pnpm install --frozen-lockfile
+
+# ============================================
+# Stage 3b: Install dependencies for the api build
+# ============================================
+FROM alpine AS deps-api
+WORKDIR /app
+
+COPY --from=pruner-api /app/out/pnpm-lock.yaml ./pnpm-lock.yaml
+COPY --from=pruner-api /app/out/pnpm-workspace.yaml ./pnpm-workspace.yaml
+COPY --from=pruner-api /app/out/json/ .
+
+ENV CI=true
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store,sharing=locked \
+    pnpm install --frozen-lockfile
+
+# ============================================
+# Stage 3c: Bundle the api into one file
+# ============================================
+# Plain JS, so it's built once on the build platform and runs on any arch.
+FROM alpine AS builder-api
+WORKDIR /app
+
+COPY --from=deps-api /app/ ./
+COPY --from=pruner-api /app/out/full/ .
+
+RUN cd apps/api && node build.mjs
 
 # ============================================
 # Stage 4: Build the web application
@@ -128,3 +166,36 @@ USER 1000:1000
 
 EXPOSE 3000
 CMD ["bootstrap.cjs"]
+
+# ============================================
+# Stage 7: Production api image (distroless)
+# ============================================
+FROM ${DISTROLESS_NODE_IMAGE} AS api
+WORKDIR /app
+
+ENV NODE_ENV=production
+ENV API_PORT=4000
+
+COPY --chown=1000:1000 --from=builder-api /app/apps/api/dist/ ./
+# For RUN_MIGRATIONS=true, which the API runs at startup.
+COPY --chown=1000:1000 packages/db/migrations/ ./migrations/
+ENV KAN_MIGRATIONS_FOLDER=/app/migrations
+
+USER 1000:1000
+
+EXPOSE 4000
+# Source maps double the API's memory; set NODE_OPTIONS=--enable-source-maps to debug.
+CMD ["main.mjs"]
+
+# ============================================
+# Stage 8: All-in-one image (web and api in one container)
+# ============================================
+# Published as ghcr.io/kanbn/kan so single-container installs keep working:
+# bootstrap.cjs starts the API itself when KAN_API_URL is unset.
+FROM web AS aio
+
+ENV KAN_EMBEDDED_API=/app/api/main.mjs
+# Copied in by the web stage for RUN_MIGRATIONS=true.
+ENV KAN_MIGRATIONS_FOLDER=/app/migrate/migrations
+
+COPY --chown=1000:1000 --from=builder-api /app/apps/api/dist/ ./api/

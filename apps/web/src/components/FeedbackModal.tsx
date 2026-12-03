@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { t } from "@lingui/core/macro";
-import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { HiXMark } from "react-icons/hi2";
+
+import { useCreateFeedback } from "@kan/api-client/hooks";
 
 import Button from "~/components/Button";
 import Input from "~/components/Input";
 import { useModal } from "~/providers/modal";
 import { usePopup } from "~/providers/popup";
-import { api } from "~/utils/api";
 
 interface NewFeedbackFormInput {
   feedback: string;
@@ -25,29 +25,33 @@ export default function FeedbackModal() {
       },
     });
 
-  const createFeedback = api.feedback.create.useMutation({
-    onSuccess: async () => {
-      reset();
-      closeModal();
-      showPopup({
-        header: t`Feedback sent`,
-        message: t`Thank you for your feedback!`,
-        icon: "success",
-      });
-    },
-    onError: async () => {
-      showPopup({
-        header: t`Unable to send feedback`,
-        message: t`Please try again later, or contact customer support.`,
-        icon: "error",
-      });
+  const createFeedback = useCreateFeedback({
+    mutation: {
+      onSuccess: () => {
+        reset();
+        closeModal();
+        showPopup({
+          header: t`Feedback sent`,
+          message: t`Thank you for your feedback!`,
+          icon: "success",
+        });
+      },
+      onError: () => {
+        showPopup({
+          header: t`Unable to send feedback`,
+          message: t`Please try again later, or contact customer support.`,
+          icon: "error",
+        });
+      },
     },
   });
 
   const onSubmit = (values: NewFeedbackFormInput) => {
     createFeedback.mutate({
-      feedback: values.feedback,
-      url: window.location.href,
+      data: {
+        feedback: values.feedback,
+        url: window.location.href,
+      },
     });
   };
 
@@ -60,7 +64,7 @@ export default function FeedbackModal() {
           </h2>
           <button
             type="button"
-            className="rounded p-1 hover:bg-light-200 focus:outline-none dark:hover:bg-dark-300"
+            className="rounded-sm p-1 hover:bg-light-200 focus:outline-hidden dark:hover:bg-dark-300"
             onClick={(e) => {
               e.preventDefault();
               closeModal();
@@ -89,7 +93,7 @@ export default function FeedbackModal() {
           }}
         />
       </div>
-      <div className="mt-6 flex items-center justify-between border-t border-light-600 px-5 pb-5 pt-5 dark:border-dark-600">
+      <div className="mt-6 flex items-center justify-between border-t border-light-600 px-5 pt-5 pb-5 dark:border-dark-600">
         <div className="text-xs text-neutral-600 dark:text-dark-800">
           <p>
             {t`Need help?`}{" "}

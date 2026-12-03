@@ -1,7 +1,9 @@
+import { useDeleteList } from "@kan/api-client/hooks";
+
 import Button from "~/components/Button";
 import { useModal } from "~/providers/modal";
 import { usePopup } from "~/providers/popup";
-import { api } from "~/utils/api";
+import { useBoardCache } from "~/utils/boardCache";
 
 interface DeleteListConfirmationProps {
   listPublicId: string;
@@ -13,27 +15,30 @@ interface QueryParams {
   members: string[];
   labels: string[];
   lists: string[];
+  cardView: "summary";
 }
 
 export function DeleteListConfirmation({
   listPublicId,
   queryParams,
 }: DeleteListConfirmationProps) {
-  const utils = api.useUtils();
+  const boardCache = useBoardCache();
   const { closeModal } = useModal();
   const { showPopup } = usePopup();
 
-  const deleteList = api.list.delete.useMutation({
-    onError: () => {
-      showPopup({
-        header: "Unable to delete list",
-        message: "Please try again later, or contact customer support.",
-        icon: "error",
-      });
-    },
-    onSettled: async () => {
-      closeModal();
-      await utils.board.byId.invalidate(queryParams);
+  const deleteList = useDeleteList({
+    mutation: {
+      onError: () => {
+        showPopup({
+          header: "Unable to delete list",
+          message: "Please try again later, or contact customer support.",
+          icon: "error",
+        });
+      },
+      onSettled: async () => {
+        closeModal();
+        await boardCache.invalidate(queryParams.boardPublicId);
+      },
     },
   });
 
