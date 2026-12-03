@@ -25,7 +25,10 @@ services:
     build:
       context: .
       dockerfile: ./apps/web/Dockerfile
-      target: web
+      # The published ghcr.io/kanbn/kan image is the all-in-one stage, which
+      # runs the web app and API together. Build the same stage here so
+      # self-hosted compose deployments include the API.
+      target: aio
     env_file:
       - .env
     environment:
@@ -38,7 +41,8 @@ services:
       - REDIS_URL=${REDIS_URL}
       - RATE_LIMIT_IP_HEADER=${RATE_LIMIT_IP_HEADER}
 
-      # Internal URL for reaching the API (optional - defaults to NEXT_PUBLIC_API_BASE_URL)
+      # Leave empty to use the API bundled in the all-in-one image. Set it only
+      # when running the web and API as separate containers.
       - KAN_API_URL=${KAN_API_URL}
 
       # Logging (optional - debug, info, warn, error; defaults to debug in dev, info in prod)
