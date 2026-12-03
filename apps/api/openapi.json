@@ -817,6 +817,48 @@
         "tags": ["Board Members"]
       }
     },
+    "/calendar.ics": {
+      "get": {
+        "description": "Returns an all-day iCalendar feed for every card assigned to the authenticated user that has a due date, across all workspaces. Authenticate with an API key in the `token` query parameter.",
+        "operationId": "getCalendarFeed",
+        "parameters": [
+          {
+            "name": "token",
+            "required": false,
+            "in": "query",
+            "description": "Kan API key used to authenticate the calendar subscription. Calendar clients cannot send cookies, so pass an API key here.",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "name": "tz",
+            "required": false,
+            "in": "query",
+            "description": "IANA timezone used to map due dates to calendar days. Defaults to Europe/Copenhagen.",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "An iCalendar (RFC 5545) feed.",
+            "content": {
+              "text/calendar": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get an iCalendar feed of your assigned cards with due dates",
+        "tags": ["Calendar"]
+      }
+    },
     "/cards": {
       "post": {
         "operationId": "createCard",

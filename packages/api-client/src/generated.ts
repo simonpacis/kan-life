@@ -2006,6 +2006,19 @@ export const GetPublicBoardBySlugDueDateFiltersItem = {
   "no-due-date": "no-due-date",
 } as const;
 
+export type GetCalendarFeedParams = {
+  /**
+   * Kan API key used to authenticate the calendar subscription. Calendar clients cannot send cookies, so pass an API key here.
+   * @minLength 1
+   */
+  token?: string;
+  /**
+   * IANA timezone used to map due dates to calendar days. Defaults to Europe/Copenhagen.
+   * @minLength 1
+   */
+  tz?: string;
+};
+
 export type GetCardActivitiesParams = {
   /**
    * Maximum number of activities to return.
@@ -4481,6 +4494,205 @@ export const useRemoveBoardMember = <TError = unknown, TContext = unknown>(
 > => {
   return useMutation(getRemoveBoardMemberMutationOptions(options), queryClient);
 };
+
+export type getCalendarFeedResponse200 = {
+  data: string;
+  status: 200;
+};
+
+export type getCalendarFeedResponseSuccess = getCalendarFeedResponse200 & {
+  headers: Headers;
+};
+export type getCalendarFeedResponse = getCalendarFeedResponseSuccess;
+
+export const getGetCalendarFeedUrl = (params?: GetCalendarFeedParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? "null" : String(value));
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/calendar.ics?${stringifiedParams}`
+    : `/calendar.ics`;
+};
+
+/**
+ * Returns an all-day iCalendar feed for every card assigned to the authenticated user that has a due date, across all workspaces. Authenticate with an API key in the `token` query parameter.
+ * @summary Get an iCalendar feed of your assigned cards with due dates
+ */
+export const getCalendarFeed = async (
+  params?: GetCalendarFeedParams,
+  options?: Parameters<typeof customFetch>[1],
+): Promise<getCalendarFeedResponse> => {
+  return customFetch<getCalendarFeedResponse>(getGetCalendarFeedUrl(params), {
+    credentials: "include",
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetCalendarFeedQueryKey = (params?: GetCalendarFeedParams) => {
+  return [`/calendar.ics`, ...(params ? [params] : [])] as const;
+};
+
+export const getGetCalendarFeedQueryOptions = <
+  TData = Awaited<ReturnType<typeof getCalendarFeed>>,
+  TError = unknown,
+>(
+  params?: GetCalendarFeedParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCalendarFeed>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetCalendarFeedQueryKey(params);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getCalendarFeed>>> = ({
+    signal,
+  }) => getCalendarFeed(params, { signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getCalendarFeed>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetCalendarFeedQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getCalendarFeed>>
+>;
+export type GetCalendarFeedQueryError = unknown;
+
+/**
+ * Returns an all-day iCalendar feed for every card assigned to the authenticated user that has a due date, across all workspaces. Authenticate with an API key in the `token` query parameter.
+ * @summary Get an iCalendar feed of your assigned cards with due dates
+ */
+export function useGetCalendarFeed<
+  TData = Awaited<ReturnType<typeof getCalendarFeed>>,
+  TError = unknown,
+>(
+  params: undefined | GetCalendarFeedParams,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCalendarFeed>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCalendarFeed>>,
+          TError,
+          Awaited<ReturnType<typeof getCalendarFeed>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * Returns an all-day iCalendar feed for every card assigned to the authenticated user that has a due date, across all workspaces. Authenticate with an API key in the `token` query parameter.
+ * @summary Get an iCalendar feed of your assigned cards with due dates
+ */
+export function useGetCalendarFeed<
+  TData = Awaited<ReturnType<typeof getCalendarFeed>>,
+  TError = unknown,
+>(
+  params?: GetCalendarFeedParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCalendarFeed>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getCalendarFeed>>,
+          TError,
+          Awaited<ReturnType<typeof getCalendarFeed>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * Returns an all-day iCalendar feed for every card assigned to the authenticated user that has a due date, across all workspaces. Authenticate with an API key in the `token` query parameter.
+ * @summary Get an iCalendar feed of your assigned cards with due dates
+ */
+export function useGetCalendarFeed<
+  TData = Awaited<ReturnType<typeof getCalendarFeed>>,
+  TError = unknown,
+>(
+  params?: GetCalendarFeedParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCalendarFeed>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * Returns an all-day iCalendar feed for every card assigned to the authenticated user that has a due date, across all workspaces. Authenticate with an API key in the `token` query parameter.
+ * @summary Get an iCalendar feed of your assigned cards with due dates
+ */
+export function useGetCalendarFeed<
+  TData = Awaited<ReturnType<typeof getCalendarFeed>>,
+  TError = unknown,
+>(
+  params?: GetCalendarFeedParams,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getCalendarFeed>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetCalendarFeedQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export type createCardResponse201 = {
   data: PublicIdResponseDtoOutput;

@@ -13,6 +13,7 @@ import { AuthModule } from "./modules/auth/auth.module.js";
 import { BillingModule } from "./modules/billing/billing.module.js";
 import { BoardMemberModule } from "./modules/board-member/board-member.module.js";
 import { BoardModule } from "./modules/board/board.module.js";
+import { CalendarModule } from "./modules/calendar/calendar.module.js";
 import { CardModule } from "./modules/card/card.module.js";
 import { ChecklistModule } from "./modules/checklist/checklist.module.js";
 import { FeedbackModule } from "./modules/feedback/feedback.module.js";
@@ -35,6 +36,7 @@ import { WorkspaceModule } from "./modules/workspace/workspace.module.js";
     AuthModule,
     BoardModule,
     BoardMemberModule,
+    CalendarModule,
     CardModule,
     ChecklistModule,
     FeedbackModule,

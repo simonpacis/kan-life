@@ -9,12 +9,14 @@ export const customFetch = async <T>(
     ...options,
     credentials: "include",
   });
-  const isJson = response.headers
-    .get("content-type")
-    ?.includes("application/json");
+  const contentType = response.headers.get("content-type");
+  const isJson = contentType?.includes("application/json");
+  const isCalendar = contentType?.includes("text/calendar");
   const data = isJson
     ? await response.json().catch(() => undefined)
-    : undefined;
+    : isCalendar
+      ? await response.text()
+      : undefined;
 
   // A lapsed or cleared session goes through /api/session/reset, which repairs
   // a session the API can't see or signs the user out, then on to sign in.
@@ -29,7 +31,7 @@ export const customFetch = async <T>(
     location.href = `/api/session/reset?next=${encodeURIComponent(location.pathname + location.search)}`;
   }
 
-  if (!response.ok || !isJson) {
+  if (!response.ok || (!isJson && !isCalendar)) {
     const message =
       typeof data === "object" && data && "message" in data
         ? String(data.message)
