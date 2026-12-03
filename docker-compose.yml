@@ -16,19 +16,15 @@ services:
     restart: "no"
 
   web:
-    image: ghcr.io/kanbn/kan:latest
+    # Pull the image built by .github/workflows/build-custom-image.yml instead
+    # of building the 10 GB+ image on the deployment server. Override KAN_IMAGE
+    # if you publish under a different tag.
+    image: ${KAN_IMAGE:-ghcr.io/simonpacis/kan-life:custom}
     container_name: ${CONTAINER_NAME:-kan-web}
     ports:
       - "${WEB_PORT:-3000}:3000"
     networks:
       - kan-network
-    build:
-      context: .
-      dockerfile: ./apps/web/Dockerfile
-      # The published ghcr.io/kanbn/kan image is the all-in-one stage, which
-      # runs the web app and API together. Build the same stage here so
-      # self-hosted compose deployments include the API.
-      target: aio
     env_file:
       - .env
     environment:
